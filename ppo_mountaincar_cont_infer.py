@@ -64,30 +64,32 @@ def create_agent_continuous(hidden_dimensions=64, dropout=0.2):
 
 # --- Load trained model ---
 agent = create_agent_continuous()
-agent.load_state_dict(torch.load("ppo_mountain.pt", map_location="cpu"))
+agent.load_state_dict(torch.load("ppo_mountaincar_cont.pt", map_location="cpu"))
 agent.eval()
 print("✅ Loaded trained agent.")
 
 # --- Create environment with render ---
 env = gym.make(ENV_NAME, render_mode='human')
 
-# --- Run inference / demonstration ---
-state, _ = env.reset()
-max_action = float(env.action_space.high[0])
-done = False
-episode_reward = 0
+while True:
+        
+    # --- Run inference / demonstration ---
+    state, _ = env.reset()
+    max_action = float(env.action_space.high[0])
+    done = False
+    episode_reward = 0
 
-while not done:
-    state_t = torch.FloatTensor(state).unsqueeze(0)
-    with torch.no_grad():
-        mean, std, _ = agent(state_t)
-        action = torch.tanh(mean) * max_action    # deterministic
-    action_to_env = action.cpu().numpy().squeeze(0)
-    state, reward, terminated, truncated, _ = env.step(action_to_env)
-    if truncated:
-        print('truncated')
-    done = terminated or truncated
-    episode_reward += reward
+    while not done:
+        state_t = torch.FloatTensor(state).unsqueeze(0)
+        with torch.no_grad():
+            mean, std, _ = agent(state_t)
+            action = torch.tanh(mean) * max_action    # deterministic
+        action_to_env = action.cpu().numpy().squeeze(0)
+        state, reward, terminated, truncated, _ = env.step(action_to_env)
+        if truncated:
+            print('truncated')
+        done = terminated or truncated
+        episode_reward += reward
 
-print(f"🎯 Episode finished with reward: {episode_reward}")
+    print(f"🎯 Episode finished with reward: {episode_reward}")
 env.close()

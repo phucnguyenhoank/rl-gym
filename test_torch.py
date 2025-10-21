@@ -1,13 +1,10 @@
 import torch
 import torch.nn as nn
+import torch.distributions as distributions
 
-    
-a = torch.tensor(1.3)
-b = torch.tensor(2.3, requires_grad=True)
-b_detach = b.detach()
-c = a * b
+mean = torch.tensor([[3.2], [2.2]])
+std = torch.tensor([0.2])
+normal = distributions.Normal(mean, std.unsqueeze(0))
 
-c.backward()
-
-print(b)
-print(b.grad)
+u = normal.rsample()
+print(u)
