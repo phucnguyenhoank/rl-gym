@@ -45,7 +45,7 @@ class ActorCritic(nn.Module):
         value_pred = self.critic(state)
         return action_pred, value_pred
 
-def create_agent(hidden_dimensions, dropout):
+def create_agent(hidden_dimensions, dropout, model_file=None):
     INPUT_FEATURES = env_train.observation_space.shape[0]
     HIDDEN_DIMENSIONS = hidden_dimensions
     ACTOR_OUTPUT_FEATURES = env_train.action_space.n
@@ -56,6 +56,8 @@ def create_agent(hidden_dimensions, dropout):
     critic = BackboneNetwork(
             INPUT_FEATURES, HIDDEN_DIMENSIONS, CRITIC_OUTPUT_FEATURES, DROPOUT)
     agent = ActorCritic(actor, critic)
+    if model_file:
+        agent.load_state_dict(torch.load(model_file, map_location="cpu"))
     return agent
 
 # %%
@@ -273,7 +275,7 @@ def plot_losses(policy_losses, value_losses):
 
 # %%
 def run_ppo():
-    MAX_EPISODES = 3000
+    MAX_EPISODES = 1000
     DISCOUNT_FACTOR = 0.99
     REWARD_THRESHOLD = 0
     PRINT_INTERVAL = 10
@@ -281,7 +283,7 @@ def run_ppo():
     N_TRIALS = 100
     EPSILON = 0.2
 
-    INITIAL_ENTROPY_COEF = 10
+    INITIAL_ENTROPY_COEF = 0.03
     FINAL_ENTROPY_COEF = 0.01
     DECAY_RATE = (FINAL_ENTROPY_COEF / INITIAL_ENTROPY_COEF) ** (1 / MAX_EPISODES)
     entropy_coefficient = INITIAL_ENTROPY_COEF
@@ -293,7 +295,7 @@ def run_ppo():
     test_rewards = []
     policy_losses = []
     value_losses = []
-    agent = create_agent(HIDDEN_DIMENSIONS, DROPOUT)
+    agent = create_agent(HIDDEN_DIMENSIONS, DROPOUT, "ppo_mountain.pt")
     optimizer = optim.Adam(agent.parameters(), lr=LEARNING_RATE)
     for episode in range(1, MAX_EPISODES+1):
         entropy_coefficient = max(FINAL_ENTROPY_COEF, INITIAL_ENTROPY_COEF * (DECAY_RATE ** episode))
@@ -334,8 +336,8 @@ def run_ppo():
     plot_losses(policy_losses, value_losses)
 
     # Save trained agent
-    torch.save(agent.state_dict(), "ppo_mountain.pt")
-    print("✅ Model saved as ppo_mountain.pt")
+    torch.save(agent.state_dict(), "ppo_mountain-car.pt")
+    print("✅ Model saved as ppo_mountain-car.pt")
 
 run_ppo()
 # %%

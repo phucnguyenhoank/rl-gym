@@ -40,7 +40,7 @@ def create_agent(hidden_dimensions=64, dropout=0.2):
     )
 
 agent = create_agent()
-agent.load_state_dict(torch.load("ppo_mountain.pt", map_location="cpu"))
+agent.load_state_dict(torch.load("ppo_mountain-car.pt", map_location="cpu"))
 agent.eval()
 print("✅ Loaded trained agent.")
 
