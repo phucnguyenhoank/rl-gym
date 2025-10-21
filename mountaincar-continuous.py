@@ -118,54 +118,51 @@ def init_training():
 
 
 # %%
-def collect_trajectories_continuous(env, agent, discount_factor, num_episodes=8):
+
+def collect_trajectories(env, agent, discount_factor):
     agent.train()
-    all_states, all_actions_u, all_log_probs, all_values, all_rewards = [], [], [], [], []
-    episode_rewards = []
     max_action = float(env.action_space.high[0])   # symmetric box assumed
 
-    for _ in range(num_episodes):
-        states, actions_u, log_probs, values, rewards = [], [], [], [], []
-        episode_reward = 0.0
-        state, _ = env.reset()
-        done = False
-        prev_state = state.copy()
+    states, actions_u, log_probs, values, rewards = [], [], [], [], []
+    episode_reward = 0.0
+    state, _ = env.reset()
+    done = False
+    prev_state = state.copy()
 
-        while not done:
-            state_t = torch.FloatTensor(state).unsqueeze(0)  # (1, obs_dim)
-            with torch.no_grad():
-                mean, std, value = agent(state_t)  # mean: (1, action_dim), std: (action_dim,), value: (1,1)
-            # create Normal with broadcasting std to batch
-            normal = distributions.Normal(mean, std.unsqueeze(0))
-            # sample u (pre-squash)
-            u = normal.rsample()      # reparameterized sample (1, action_dim)
-            # squash and scale
-            action = torch.tanh(u) * max_action   # (1, action_dim)
-            # log-prob correction for tanh
-            log_prob_u = normal.log_prob(u)                       # (1, action_dim)
-            log_prob_correction = torch.log(1 - torch.tanh(u).pow(2) + 1e-6)
-            log_prob = (log_prob_u - log_prob_correction).sum(-1) # (1,)
-            # to env
-            action_to_env = action.cpu().numpy().squeeze(0)
-            next_state, reward, terminated, truncated, _ = env.step(action_to_env)
-            done = terminated or truncated
+    while not done:
+        state_t = torch.FloatTensor(state).unsqueeze(0)  # (1, obs_dim)
+        with torch.no_grad():
+            mean, std, value = agent(state_t)  # mean: (1, action_dim), std: (action_dim,), value: (1,1)
+        # create Normal with broadcasting std to batch
+        normal = distributions.Normal(mean, std.unsqueeze(0))
+        # sample u (pre-squash)
+        u = normal.rsample()      # reparameterized sample (1, action_dim)
+        # squash and scale
+        action = torch.tanh(u) * max_action   # (1, action_dim)
+        # log-prob correction for tanh
+        log_prob_u = normal.log_prob(u)                       # (1, action_dim)
+        log_prob_correction = torch.log(1 - torch.tanh(u).pow(2) + 1e-6)
+        log_prob = (log_prob_u - log_prob_correction).sum(-1) # (1,)
+        # to env
+        action_to_env = action.cpu().numpy().squeeze(0)
+        next_state, reward, terminated, _, _ = env.step(action_to_env)
+        done = terminated or episode_reward < -100
 
-            # store
-            states.append(state_t)
-            actions_u.append(u)            # store u (pre-squash) as the 'action' reference
-            log_probs.append(log_prob.squeeze(0))
-            values.append(value.squeeze(0))   # (1,) -> (1,)
-            rewards.append(reward)
-            episode_reward += reward
+        # store
+        states.append(state_t)
+        actions_u.append(u)            # store u (pre-squash) as the 'action' reference
+        log_probs.append(log_prob.squeeze(0))
+        values.append(value.squeeze(0))   # (1,) -> (1,)
+        rewards.append(reward)
+        episode_reward += reward
 
-            state = next_state
+        state = next_state
 
-        all_states += states
-        all_actions_u += actions_u
-        all_log_probs += log_probs
-        all_values += values
-        all_rewards += rewards
-        episode_rewards.append(episode_reward)
+    all_states += states
+    all_actions_u += actions_u
+    all_log_probs += log_probs
+    all_values += values
+    all_rewards += rewards
 
     # concatenate for training
     states = torch.cat(all_states)                    # (N, obs_dim)

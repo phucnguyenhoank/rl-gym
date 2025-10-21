@@ -1,34 +1,32 @@
 import gymnasium as gym
 import numpy as np
 
-success_recorded = False
-episode_num = 0
+env = gym.make("MountainCar-v0", max_episode_steps=1000)
 
-while not success_recorded:
-    # Create a fresh environment for each attempt and wrap it for video
-    env = gym.make(
-        "MountainCar-v0"
-    )
+episode_num = 1
+got_terminated = False
 
-    obs, _ = env.reset()
+while not got_terminated:
+
+    env.reset()
     episode_reward = 0
     step = 0
-    terminated = False
+    done = False
 
-    while not terminated and episode_reward > -1000:
-        step += 1
+    while not done:
         action = env.action_space.sample()
-        obs, reward, terminated, truncated, info = env.step(action)
+        _, reward, terminated, truncated, _ = env.step(action)
+        if terminated:
+            got_terminated = True
+        done = terminated or truncated
+        step += 1
         episode_reward += reward
-
-    if terminated:
-        print(f"🏁 Goal reached in episode {episode_num + 1} at step {step}!")
-        print(f"Total reward: {episode_reward}")
-        success_recorded = True  # stop program after this successful episode
+    
+    if got_terminated:
+        print(f"🏁 Episode {episode_num} goal reached in at step {step}! Reward {episode_reward}")
     else:
-        print(f"❌ Episode {episode_num + 1} ended early (reward < -1000). Retrying...")
+        print(f"❌ Episode {episode_num} ended for too low reward {episode_reward}. Retrying...")
 
-    env.close()
     episode_num += 1
 
-print("✅ Video of goal-reaching episode saved in 'videos/' folder")
+env.close()
