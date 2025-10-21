@@ -51,10 +51,8 @@ def create_agent(hidden_dimensions, dropout, model_file=None):
     ACTOR_OUTPUT_FEATURES = env_train.action_space.n
     CRITIC_OUTPUT_FEATURES = 1
     DROPOUT = dropout
-    actor = BackboneNetwork(
-            INPUT_FEATURES, HIDDEN_DIMENSIONS, ACTOR_OUTPUT_FEATURES, DROPOUT)
-    critic = BackboneNetwork(
-            INPUT_FEATURES, HIDDEN_DIMENSIONS, CRITIC_OUTPUT_FEATURES, DROPOUT)
+    actor = BackboneNetwork(INPUT_FEATURES, HIDDEN_DIMENSIONS, ACTOR_OUTPUT_FEATURES, DROPOUT)
+    critic = BackboneNetwork(INPUT_FEATURES, HIDDEN_DIMENSIONS, CRITIC_OUTPUT_FEATURES, DROPOUT)
     agent = ActorCritic(actor, critic)
     if model_file:
         agent.load_state_dict(torch.load(model_file, map_location="cpu"))
@@ -79,11 +77,7 @@ def calculate_advantages(returns, values):
 
 
 # %%
-def calculate_surrogate_loss(
-        action_log_probs_old,
-        action_log_probs_new,
-        epsilon,
-        advantages):
+def calculate_surrogate_loss(action_log_probs_old, action_log_probs_new, epsilon, advantages):
     advantages = advantages.detach()
     policy_ratios = (action_log_probs_new - action_log_probs_old).exp()
     surrogate_losses_1 = policy_ratios * advantages
@@ -120,33 +114,34 @@ def collect_one_episode_trajectories(env, agent, discount_factor):
     state, _ = env.reset()
     agent.train()
 
-    while not done:
-        # Convert current state to a 1xstate_dim tensor
-        state_tensor = torch.FloatTensor(state).unsqueeze(0)  # shape: [1, state_dim]
+    with torch.no_grad():
+        while not done:
+            # Convert current state to a 1xstate_dim tensor
+            state_tensor = torch.FloatTensor(state).unsqueeze(0)  # shape: [1, state_dim]
 
-        # Get action distribution from policy
-        action_pred, value_pred = agent(state_tensor)  # tensors: [1, num_actions], [1, 1]
-        action_probs = F.softmax(action_pred, dim=-1)
-        dist = distributions.Categorical(action_probs)
+            # Get action distribution from policy
+            action_pred, value_pred = agent(state_tensor)  # tensors: [1, num_actions], [1, 1]
+            action_probs = F.softmax(action_pred, dim=-1)
+            dist = distributions.Categorical(action_probs)
 
-        # Sample action
-        action = dist.sample()               # tensor: [1]
-        log_prob = dist.log_prob(action)     # tensor: [1]
-        
-        # Step environment
-        state, reward, terminated, truncated, _ = env.step(action.item())
-        episode_reward += reward
-        done = terminated or truncated
+            # Sample action
+            action = dist.sample()               # tensor: [1]
+            log_prob = dist.log_prob(action)     # tensor: [1]
+            
+            # Step environment
+            state, reward, terminated, truncated, _ = env.step(action.item())
+            episode_reward += reward
+            done = terminated or truncated
 
-        if terminated:
-            print('TERMINATED')
+            if terminated:
+                print('TERMINATED')
 
-        # Store trajectory
-        states.append(state_tensor)           # list of [1, state_dim]
-        actions.append(action)                # list of [1]
-        action_log_probs.append(log_prob)     # list of [1]
-        values.append(value_pred[0])          # [1]
-        rewards.append(reward)                # list of scalar floats
+            # Store trajectory
+            states.append(state_tensor)           # list of [1, state_dim]
+            actions.append(action)                # list of [1]
+            action_log_probs.append(log_prob)     # list of [1]
+            values.append(value_pred[0])          # [1]
+            rewards.append(reward)                # list of scalar floats
 
     # Convert lists to tensors for training
     states = torch.cat(states, dim=0)                # [num_steps, state_dim]
@@ -160,20 +155,9 @@ def collect_one_episode_trajectories(env, agent, discount_factor):
 
 
 # %%
-def update_policy(
-        agent,
-        states,
-        actions,
-        action_log_probs_old,
-        advantages,
-        returns,
-        optimizer,
-        ppo_steps,
-        epsilon,
-        entropy_coefficient,
-        batch_size=64):
-    device = next(agent.parameters()).device
+def update_policy( agent, states, actions, action_log_probs_old, advantages, returns, optimizer, ppo_steps, epsilon, entropy_coefficient, batch_size=64):
     # ensure tensors are float/dtype and detached
+    states = states.detach()
     action_log_probs_old = action_log_probs_old.detach()
     actions = actions.detach()
     advantages = advantages.detach()
@@ -188,12 +172,6 @@ def update_policy(
 
     for _ in range(ppo_steps):
         for (batch_states, batch_actions, batch_logp_old, batch_adv, batch_returns) in loader:
-            # move to device
-            batch_states = batch_states.to(device)
-            batch_actions = batch_actions.to(device)
-            batch_logp_old = batch_logp_old.to(device)
-            batch_adv = batch_adv.to(device)
-            batch_returns = batch_returns.to(device)
 
             action_preds, value_preds = agent(batch_states)   # [B, n_actions], [B,1]
             value_preds = value_preds.squeeze(-1)             # [B]
@@ -204,9 +182,7 @@ def update_policy(
             batch_logp_new = dist_new.log_prob(batch_actions) # [B]
 
             surrogate = calculate_surrogate_loss(batch_logp_old, batch_logp_new, epsilon, batch_adv)
-
             policy_loss, value_loss = calculate_losses(surrogate, entropies, entropy_coefficient, batch_returns, value_preds)
-
             loss = policy_loss + value_loss
 
             optimizer.zero_grad()
@@ -283,8 +259,8 @@ def run_ppo():
     N_TRIALS = 100
     EPSILON = 0.2
 
-    INITIAL_ENTROPY_COEF = 0.03
-    FINAL_ENTROPY_COEF = 0.01
+    INITIAL_ENTROPY_COEF = 0.1
+    FINAL_ENTROPY_COEF = 0.005
     DECAY_RATE = (FINAL_ENTROPY_COEF / INITIAL_ENTROPY_COEF) ** (1 / MAX_EPISODES)
     entropy_coefficient = INITIAL_ENTROPY_COEF
 
@@ -295,26 +271,13 @@ def run_ppo():
     test_rewards = []
     policy_losses = []
     value_losses = []
-    agent = create_agent(HIDDEN_DIMENSIONS, DROPOUT, "ppo_mountain.pt")
+    agent = create_agent(HIDDEN_DIMENSIONS, DROPOUT, "ppo_mountain-car.pt")
     optimizer = optim.Adam(agent.parameters(), lr=LEARNING_RATE)
     for episode in range(1, MAX_EPISODES+1):
         entropy_coefficient = max(FINAL_ENTROPY_COEF, INITIAL_ENTROPY_COEF * (DECAY_RATE ** episode))
 
-        episode_reward, states, actions, action_log_probs, advantages, returns = collect_one_episode_trajectories(
-                env_train,
-                agent,
-                DISCOUNT_FACTOR)
-        avg_policy_loss, avg_value_loss = update_policy(
-                agent,
-                states,
-                actions,
-                action_log_probs,
-                advantages,
-                returns,
-                optimizer,
-                PPO_STEPS,
-                EPSILON,
-                entropy_coefficient)
+        episode_reward, states, actions, action_log_probs, advantages, returns = collect_one_episode_trajectories(env_train, agent, DISCOUNT_FACTOR)
+        avg_policy_loss, avg_value_loss = update_policy(agent, states, actions, action_log_probs, advantages, returns, optimizer, PPO_STEPS, EPSILON, entropy_coefficient)
         test_reward = evaluate(env_test, agent)
 
         policy_losses.append(avg_policy_loss)
@@ -336,7 +299,7 @@ def run_ppo():
     plot_losses(policy_losses, value_losses)
 
     # Save trained agent
-    torch.save(agent.state_dict(), "ppo_mountain-car.pt")
+    torch.save(agent.state_dict(), "ppo_mountain-car-temp.pt")
     print("✅ Model saved as ppo_mountain-car.pt")
 
 run_ppo()
