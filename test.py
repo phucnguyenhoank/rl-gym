@@ -1,7 +1,12 @@
 import gymnasium as gym
 import numpy as np
 
-env = gym.make("MountainCar-v0", max_episode_steps=1000)
+
+env = gym.make("BipedalWalker-v3")
+# print(env.action_space.high)
+# print(env.action_space.low)
+# print(env.observation_space)
+# exit()
 
 episode_num = 1
 got_terminated = False
@@ -12,7 +17,7 @@ while not got_terminated:
     episode_reward = 0
     step = 0
     done = False
-
+    count = 0
     while not done:
         action = env.action_space.sample()
         _, reward, terminated, truncated, _ = env.step(action)
@@ -21,11 +26,13 @@ while not got_terminated:
         done = terminated or truncated
         step += 1
         episode_reward += reward
+
+        count += 1
     
     if got_terminated:
-        print(f"🏁 Episode {episode_num} goal reached in at step {step}! Reward {episode_reward}")
+        print(f"Terminated, R={episode_reward}, T={count}")
     else:
-        print(f"❌ Episode {episode_num} ended for too low reward {episode_reward}. Retrying...")
+        print(f"Truncated {episode_num} ended for too low reward {episode_reward}, T={count}. Retrying...")
 
     episode_num += 1
 

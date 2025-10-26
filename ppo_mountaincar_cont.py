@@ -109,7 +109,7 @@ def collect_one_episode_trajectories(env, agent, discount_factor):
             # log-prob correction for tanh
             log_prob_u = normal.log_prob(u)                          # [1, action_dim]
             log_prob_correction = torch.log(1 - torch.tanh(u).pow(2) + 1e-6)
-            log_prob = (log_prob_u - log_prob_correction).sum(-1)    # [1]
+            log_prob_action = (log_prob_u - log_prob_correction).sum(-1)    # [1]
 
             action_to_env = action.cpu().numpy().squeeze(0)
             next_state, reward, terminated, truncated, _ = env.step(action_to_env)
@@ -123,7 +123,7 @@ def collect_one_episode_trajectories(env, agent, discount_factor):
             # store (detach not necessary here because we are in no_grad, but keep consistent types)
             states.append(state_tensor.cpu())             # [1, state_dim]
             u_actions.append(u.cpu())                    # [1, action_dim]
-            action_log_probs.append(log_prob.cpu())      # [1]
+            action_log_probs.append(log_prob_action.cpu())      # [1]
             values.append(value.squeeze(0).cpu())        # [1]
             rewards.append(float(reward))                # scalar
 
