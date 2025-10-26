@@ -2,17 +2,17 @@ import gymnasium as gym
 import numpy as np
 
 
-env = gym.make("BipedalWalker-v3")
+env = gym.make("BipedalWalker-v3", render_mode='human')
 # print(env.action_space.high)
 # print(env.action_space.low)
 # print(env.observation_space)
 # exit()
 
 episode_num = 1
-got_terminated = False
 
-while not got_terminated:
 
+while True:
+    got_terminated = False
     env.reset()
     episode_reward = 0
     step = 0
@@ -32,7 +32,7 @@ while not got_terminated:
     if got_terminated:
         print(f"Terminated, R={episode_reward}, T={count}")
     else:
-        print(f"Truncated {episode_num} ended for too low reward {episode_reward}, T={count}. Retrying...")
+        print(f"Truncated, R={episode_reward}, T={count}")
 
     episode_num += 1
 
